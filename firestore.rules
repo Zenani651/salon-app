@@ -1,0 +1,129 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // The salon owner is any signed-in user that has a document in /admins
+    // with their user id. Create that document in the Firebase console;
+    // the app can never write to it.
+    function isOwner() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function validCategory(c) {
+      return c in ['hair', 'makeup', 'nails'];
+    }
+
+    // A user becomes the owner by creating their own /admins document with
+    // the secret code stored in /config/ownerSetup (field `code`, created
+    // once in the Firebase console). Customers do not know the code.
+    match /admins/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['code', 'email', 'createdAt'])
+        && exists(/databases/$(database)/documents/config/ownerSetup)
+        && request.resource.data.code
+             == get(/databases/$(database)/documents/config/ownerSetup).data.code;
+      allow update, delete: if false;
+    }
+
+    // Nobody can read or change the owner code from the app.
+    match /config/{doc} {
+      allow read, write: if false;
+    }
+
+    // A customer's saved name and phone, only visible to themselves.
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(
+             ['name', 'phone', 'email', 'createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 80;
+      allow delete: if false;
+    }
+
+    // The menu is read-only for everyone in the app. Add or edit services in
+    // the Firebase console.
+    match /services/{serviceId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    // One document per taken 30-minute slot. The id is "<category>_<minute>",
+    // so two bookings that overlap fight over the same document. A slot can
+    // only be CREATED (an "update" of an existing slot is refused), which means
+    // the database itself rejects a double booking, even from a bad client.
+    // Slot documents hold no personal details, only which booking owns them.
+    match /slots/{slotId} {
+      allow read: if signedIn();
+
+      // userId is the customer the slot belongs to; the owner may create
+      // slots on a customer's behalf when moving their booking.
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(
+             ['category', 'day', 'startMinute', 'startAt', 'bookingId', 'userId'])
+        && (request.resource.data.userId == request.auth.uid || isOwner())
+        && validCategory(request.resource.data.category)
+        && request.resource.data.startAt is timestamp
+        && request.resource.data.startAt > request.time
+        && request.resource.data.startMinute is int
+        && request.resource.data.startMinute * 60000
+             == request.resource.data.startAt.toMillis()
+        && slotId == request.resource.data.category + '_'
+             + string(request.resource.data.startMinute);
+
+      allow update: if false;
+
+      // The customer who holds the slot, or the owner, can free it.
+      allow delete: if signedIn()
+        && (resource.data.userId == request.auth.uid || isOwner());
+    }
+
+    match /bookings/{bookingId} {
+      allow read: if signedIn()
+        && (resource.data.userId == request.auth.uid || isOwner());
+
+      // New requests always start as "pending".
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && validCategory(request.resource.data.category)
+        && request.resource.data.start is timestamp
+        && request.resource.data.end is timestamp
+        && request.resource.data.start > request.time
+        && request.resource.data.end > request.resource.data.start
+        && request.resource.data.customerName is string
+        && request.resource.data.customerName.size() > 0
+        && request.resource.data.customerName.size() <= 80
+        && request.resource.data.customerPhone is string
+        && request.resource.data.customerPhone.size() <= 20;
+
+      // The customer or the owner may move a future booking or cancel it.
+      // Only the owner can turn "pending" into "confirmed". Nothing else
+      // (who, what, price...) can be edited.
+      allow update: if signedIn()
+        && (resource.data.userId == request.auth.uid || isOwner())
+        && resource.data.status in ['pending', 'confirmed']
+        && resource.data.start > request.time
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['start', 'end', 'status', 'updatedAt', 'cancelledAt',
+                       'confirmedAt'])
+        && request.resource.data.status in ['pending', 'confirmed', 'cancelled']
+        && (request.resource.data.status == resource.data.status
+            || request.resource.data.status == 'cancelled'
+            || isOwner())
+        && request.resource.data.start > request.time
+        && request.resource.data.end > request.resource.data.start;
+
+      // Only the owner can delete a booking record (customers cancel instead).
+      allow delete: if isOwner();
+    }
+  }
+}

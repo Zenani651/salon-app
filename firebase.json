@@ -1,0 +1,45 @@
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "zen-masumpa-salon",
+          "appId": "1:710302823013:android:813362cad432b13770cc8c",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "ios": {
+        "default": {
+          "projectId": "zen-masumpa-salon",
+          "appId": "1:710302823013:ios:0b5e74b1e0c38cf370cc8c",
+          "uploadDebugSymbols": false,
+          "fileOutput": "ios/Runner/GoogleService-Info.plist"
+        }
+      },
+      "macos": {
+        "default": {
+          "projectId": "zen-masumpa-salon",
+          "appId": "1:710302823013:ios:0b5e74b1e0c38cf370cc8c",
+          "uploadDebugSymbols": false,
+          "fileOutput": "macos/Runner/GoogleService-Info.plist"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "zen-masumpa-salon",
+          "configurations": {
+            "android": "1:710302823013:android:813362cad432b13770cc8c",
+            "ios": "1:710302823013:ios:0b5e74b1e0c38cf370cc8c",
+            "macos": "1:710302823013:ios:0b5e74b1e0c38cf370cc8c",
+            "web": "1:710302823013:web:ff4f36f763c0c19770cc8c",
+            "windows": "1:710302823013:web:997e5fa04a4c654270cc8c"
+          }
+        }
+      }
+    }
+  },
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  }
+}
